@@ -5,7 +5,7 @@ set DB=app\src\main\assets\kuzmix_knowledge.sqlite
 set APPDIR=dist\Kuzmix AI
 
 echo [1/3] app...
-python -m PyInstaller --noconfirm --clean --windowed --name "Kuzmix AI" --icon "%ICON%" --add-data "%DB%;assets" desktop\kuzmix_desktop.py > win-app3.log 2>&1
+python -m PyInstaller --noconfirm --clean --windowed --name "Kuzmix AI" --icon "%ICON%" --add-data "%DB%;assets" --add-data "desktop\bin_sd\sd;bin_sd\sd" desktop\kuzmix_desktop.py > win-app3.log 2>&1
 if errorlevel 1 exit /b 1
 
 if not exist "%APPDIR%\_internal\assets" mkdir "%APPDIR%\_internal\assets"

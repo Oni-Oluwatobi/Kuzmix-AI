@@ -100,22 +100,42 @@ class LocalAIEngine(
                 Log.e(TAG, "model load failed", t)
                 llm = null
                 modelPath = null
-                _statusFlow.value = ModelStatus.ERROR
+                // Do not leave the Profile stuck on "Model Error"; report NOT_INSTALLED
+                // and let importModel explain why (e.g. .gguf is not supported).
+                _statusFlow.value = ModelStatus.NOT_INSTALLED
+                _modelFileLabel.value = null
             }
         }
     }
 
     suspend fun importModel(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
         try {
+            // Android's MediaPipe runtime loads Gemma .task bundles only.
+            // Reject .gguf before copying gigabytes that could never load.
+            val displayName = appContext.contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: uri.lastPathSegment.orEmpty()
+            if (!displayName.lowercase().endsWith(".task")) {
+                return@withContext ImportResult.Failure(
+                    "Android loads Gemma .task bundles only (e.g. Gemma3-1B-IT q4, ~555 MB, " +
+                    "from litert-community/Gemma3-1B-IT). Qwen/Llama .gguf files work in the " +
+                    "Kuzmix desktop app, not on Android."
+                )
+            }
             val file = modelFileManager.importFromUri(uri)
             loadModel(file.absolutePath)
             if (_statusFlow.value == ModelStatus.READY) {
                 ImportResult.Success(modelFileManager.describe(file.absolutePath) ?: file.name)
             } else {
-                ImportResult.Failure("The model failed to load. Use a Gemma .task bundle or a Qwen/Llama .gguf file.")
+                modelFileManager.delete(file.absolutePath)
+                ImportResult.Failure(
+                    "The .task model could not be loaded on this phone. Try the q4 Gemma3-1B-IT " +
+                    ".task from litert-community, or keep using the offline knowledge engine."
+                )
             }
         } catch (io: IOException) {
-            ImportResult.Failure(io.message ?: "Could not copy the model file")
+            ImportResult.Failure("Could not copy the model file: ${io.message ?: "storage error"}")
         } catch (t: Throwable) {
             Log.e(TAG, "import failed", t)
             ImportResult.Failure("Import failed: ${t.message}")

@@ -42,6 +42,11 @@
 - **Chat UX**: timestamps, Copy / Speak on every answer, delete chats from the
   list or chat header, editable display name, Ctrl+N (new chat) and Ctrl+F
   (search), and a non-blocking “Thinking…” state while online lookups run.
+- **Offline Image Generator** (desktop): create images on your CPU with a local
+  GGUF diffusion model via bundled `stable-diffusion.cpp` — prompt, negative
+  prompt, size, steps, guidance, seed, progress, cancel, preview and Save PNG.
+  Download a model once (Tiny-SD 739 MB for weak CPUs, SD-Turbo 1.85 GB for
+  better quality), put it in the models folder or pick it in the dialog.
 - **Text to Speech** — every installed Windows voice with gender/language,
   plus use-case presets (Documentary, Cinematic, Audiobook, News, Tutorial,
   Kids, Calm) and WAV export.

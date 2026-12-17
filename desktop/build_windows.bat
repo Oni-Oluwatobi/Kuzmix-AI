@@ -13,6 +13,7 @@ echo.
 python -m PyInstaller --noconfirm --clean --windowed ^
     --name "Kuzmix AI" ^
     --add-data "app\src\main\assets\kuzmix_knowledge.sqlite;assets" ^
+    --add-data "desktop\bin_sd\sd;bin_sd\sd" ^
     desktop\kuzmix_desktop.py
 
 if errorlevel 1 (

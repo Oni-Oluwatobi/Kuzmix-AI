@@ -446,11 +446,13 @@ private fun ProfileInfoDialog(
                 }
                 Spacer(modifier = Modifier.height(KuzmixSpacing.Md))
                 Text(
-                    text = "Import a Gemma .task bundle or a Qwen/Llama .gguf " +
-                        "(1–3 GB) once — after that, ChatGPT-style answers run " +
-                        "completely offline, grounded in the onboard knowledge " +
-                        "base. Without a model, answers come from the offline " +
-                        "knowledge engine.",
+                    text = "Android loads Gemma .task bundles only — e.g. " +
+                        "Gemma3-1B-IT q4 (~555 MB):\n" +
+                        "huggingface.co/litert-community/Gemma3-1B-IT\n\n" +
+                        "Qwen / Llama .gguf files work in the Windows desktop app, " +
+                        "not on Android. After importing a .task, answers run " +
+                        "completely offline; without a model, answers come from " +
+                        "the offline knowledge engine.",
                     style = MaterialTheme.typography.bodySmall,
                     color = KuzmixTextSecondary
                 )
@@ -526,7 +528,15 @@ private fun ProfileInfoDialog(
                 fontWeight = FontWeight.SemiBold
             )
         },
-        text = body,
+        text = {
+            // AlertDialog places its text slot in a Box; wrap in a scrollable
+            // Column so multi-part dialogs stack instead of overlapping.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                body()
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = KuzmixOrange)

@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -31,8 +32,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPlainTextEdit, QMainWindow,
-    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from engine import Engine
@@ -41,6 +42,14 @@ try:
     from local_llm import LocalLLM
 except Exception:  # pragma: no cover
     LocalLLM = None
+
+try:
+    from imagegen import (
+        ImageGenWorker, discover_models, find_sd_cli, models_dir,
+        recommend_text as sd_recommend_text,
+    )
+except Exception:  # pragma: no cover
+    ImageGenWorker = None
 
 try:
     from PySide6.QtTextToSpeech import QTextToSpeech
@@ -845,7 +854,7 @@ class ToolsPage(Page):
         lay.addWidget(s)
         lay.addSpacing(4)
         lay.addWidget(ToolCard("image", "Image Generator",
-                               "Needs an on-device image model", win.image_info))
+                               "Create images offline with a local model (CPU)", win.show_imagegen))
         lay.addWidget(ToolCard("speaker", "Text to Speech",
                                "Read text aloud · choose voice, speed & pitch", win.show_tts))
         lay.addWidget(ToolCard("doc", "Summarizer", "Summarise articles and long text",
@@ -1411,6 +1420,263 @@ $s.Dispose()
                     pass
 
 
+class ImageGenDialog(QDialog):
+    """Offline text-to-image using stable-diffusion.cpp on the local CPU."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.worker = None
+        self.last_path: str | None = None
+        self.cli = find_sd_cli() if ImageGenWorker is not None else None
+        self.model = None
+
+        self.setWindowTitle("Image Generator")
+        self.setMinimumWidth(700)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(10)
+
+        t = QLabel("Image Generator")
+        t.setObjectName("h2")
+        lay.addWidget(t)
+        self.engine_label = QLabel("")
+        self.engine_label.setObjectName("meta")
+        self.engine_label.setWordWrap(True)
+        lay.addWidget(self.engine_label)
+        self.model_label = QLabel("")
+        self.model_label.setObjectName("meta")
+        self.model_label.setWordWrap(True)
+        lay.addWidget(self.model_label)
+
+        self.prompt = QPlainTextEdit()
+        self.prompt.setPlaceholderText("Describe the image you want… e.g. “a red apple on a wooden table, photo”")
+        self.prompt.setFixedHeight(84)
+        lay.addWidget(self.prompt)
+
+        self.negative = QLineEdit()
+        self.negative.setPlaceholderText("Avoid (optional): blurry, low quality, text…")
+        lay.addWidget(self.negative)
+
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        size_col = QVBoxLayout()
+        size_col.addWidget(QLabel("Size"))
+        self.size = QComboBox()
+        self.sizes = [(256, 256), (384, 384), (512, 512), (512, 768), (768, 512)]
+        for w, h in self.sizes:
+            self.size.addItem(f"{w} × {h}" + ("  (fastest)" if (w, h) == (256, 256) else ""))
+        size_col.addWidget(self.size)
+        row.addLayout(size_col, 1)
+
+        steps_col = QVBoxLayout()
+        sh = QHBoxLayout()
+        sh.addWidget(QLabel("Steps"))
+        sh.addStretch(1)
+        self.steps_val = QLabel("4")
+        self.steps_val.setObjectName("meta")
+        sh.addWidget(self.steps_val)
+        steps_col.addLayout(sh)
+        self.steps = QSlider(Qt.Horizontal)
+        self.steps.setRange(1, 20)
+        self.steps.setValue(4)
+        self.steps.valueChanged.connect(lambda v: self.steps_val.setText(str(v)))
+        steps_col.addWidget(self.steps)
+        row.addLayout(steps_col, 1)
+
+        cfg_col = QVBoxLayout()
+        ch = QHBoxLayout()
+        ch.addWidget(QLabel("Guidance"))
+        ch.addStretch(1)
+        self.cfg_val = QLabel("7.0")
+        self.cfg_val.setObjectName("meta")
+        ch.addWidget(self.cfg_val)
+        cfg_col.addLayout(ch)
+        self.cfg = QSlider(Qt.Horizontal)
+        self.cfg.setRange(10, 100)
+        self.cfg.setValue(70)
+        self.cfg.valueChanged.connect(lambda v: self.cfg_val.setText(f"{v/10:.1f}"))
+        cfg_col.addWidget(self.cfg)
+        row.addLayout(cfg_col, 1)
+
+        seed_col = QVBoxLayout()
+        seed_col.addWidget(QLabel("Seed (blank = random)"))
+        self.seed = QLineEdit()
+        self.seed.setPlaceholderText("random")
+        seed_col.addWidget(self.seed)
+        row.addLayout(seed_col, 1)
+        lay.addLayout(row)
+
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setValue(0)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(6)
+        lay.addWidget(self.bar)
+        self.status = QLabel("Ready.")
+        self.status.setObjectName("meta")
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+
+        self.preview = QLabel("Your image will appear here.")
+        self.preview.setObjectName("meta")
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setMinimumHeight(300)
+        self.preview.setStyleSheet(
+            f"background:{THEME['bubble']};border:1px solid {THEME['border']};border-radius:14px;")
+        lay.addWidget(self.preview, 1)
+
+        note = QLabel(sd_recommend_text() if ImageGenWorker is not None else "Image engine not bundled.")
+        note.setObjectName("meta")
+        note.setWordWrap(True)
+        note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(note)
+
+        btns = QHBoxLayout()
+        self.gen_btn = QPushButton("Generate")
+        self.gen_btn.setObjectName("primary")
+        self.gen_btn.clicked.connect(self._generate)
+        btns.addWidget(self.gen_btn)
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.clicked.connect(self._cancel)
+        btns.addWidget(self.cancel_btn)
+        choose = QPushButton("Choose model…")
+        choose.clicked.connect(self._choose_model)
+        btns.addWidget(choose)
+        folder = QPushButton("Open models folder")
+        folder.clicked.connect(self._open_folder)
+        btns.addWidget(folder)
+        self.save_btn = QPushButton("Save image…")
+        self.save_btn.setEnabled(False)
+        self.save_btn.clicked.connect(self._save_image)
+        btns.addWidget(self.save_btn)
+        btns.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        btns.addWidget(close)
+        lay.addLayout(btns)
+
+        self._refresh_engine()
+
+    def _refresh_engine(self):
+        if self.cli is not None:
+            self.engine_label.setText("Image engine: ready (stable-diffusion.cpp, runs offline on your CPU).")
+        else:
+            self.engine_label.setText("Image engine: sd-cli.exe not found in this build.")
+        self._pick_default_model()
+
+    def _pick_default_model(self):
+        saved = getattr(self.win, "sd_model", None)
+        if saved and Path(saved).exists():
+            self.model = Path(saved)
+        else:
+            found = discover_models() if ImageGenWorker is not None else []
+            self.model = found[0] if found else None
+        if self.model is not None:
+            self.model_label.setText(f"Model: {self.model.name}  ({self.model.stat().st_size/1e6:.0f} MB)")
+        else:
+            self.model_label.setText(
+                f"Model: none yet — download a .gguf (see links below) into  {models_dir() if ImageGenWorker is not None else 'the models folder'}, "
+                "or click “Choose model…”.")
+
+    def _choose_model(self):
+        start = str(models_dir()) if ImageGenWorker is not None else ""
+        path, _ = QFileDialog.getOpenFileName(self, "Choose image model", start,
+                                              "Diffusion models (*.gguf *.safetensors)")
+        if not path:
+            return
+        self.model = Path(path)
+        self.win.sd_model = str(self.model)
+        try:
+            self.win._save_settings()
+        except Exception:
+            pass
+        self._pick_default_model()
+
+    def _open_folder(self):
+        try:
+            d = models_dir()
+            os.startfile(str(d))  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+    def _generate(self):
+        if ImageGenWorker is None or self.cli is None:
+            self.status.setText("The image engine is not bundled in this build.")
+            return
+        prompt = self.prompt.toPlainText().strip()
+        if not prompt:
+            self.status.setText("Describe the image first.")
+            return
+        if self.model is None or not self.model.exists():
+            self.status.setText("No model selected — download one (links below) and click “Choose model…”.")
+            return
+        w, h = self.sizes[self.size.currentIndex()]
+        seed_txt = self.seed.text().strip()
+        try:
+            seed = int(seed_txt) if seed_txt else int.from_bytes(os.urandom(4), "little") & 0x7FFFFFFF
+        except ValueError:
+            seed = 42
+        out_dir = APP_DIR / "generated"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"kuzmix-{int(time.time())}.png"
+        self.bar.setValue(0)
+        self.status.setText(f"Loading model and generating {w}×{h} with {self.steps.value()} steps… "
+                            "(CPU generation can take a few minutes on slower computers)")
+        self.gen_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
+        self.save_btn.setEnabled(False)
+        self.worker = ImageGenWorker(
+            self.cli, self.model, prompt, self.negative.text().strip(),
+            w, h, self.steps.value(), self.cfg.value() / 10.0, seed, out)
+        self.worker.progress.connect(self._on_progress)
+        self.worker.done.connect(self._on_done)
+        self.worker.failed.connect(self._on_failed)
+        self.worker.start()
+
+    def _on_progress(self, pct: int, msg: str):
+        self.bar.setValue(pct)
+        self.status.setText(msg)
+
+    def _on_done(self, path: str, secs: float):
+        self.last_path = path
+        pm = QPixmap(path)
+        if not pm.isNull():
+            self.preview.setPixmap(pm.scaled(430, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.status.setText(f"Done in {secs:.0f}s — saved to {path}")
+        self.gen_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self.save_btn.setEnabled(True)
+
+    def _on_failed(self, msg: str):
+        self.status.setText(msg)
+        self.gen_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+
+    def _cancel(self):
+        if self.worker is not None:
+            self.worker.cancel()
+            self.status.setText("Cancelling…")
+
+    def _save_image(self):
+        if not self.last_path or not Path(self.last_path).exists():
+            return
+        dest, _ = QFileDialog.getSaveFileName(self, "Save image", "kuzmix-image.png", "PNG image (*.png)")
+        if dest:
+            try:
+                Path(dest).write_bytes(Path(self.last_path).read_bytes())
+                self.status.setText(f"Saved to {dest}")
+            except Exception as exc:
+                self.status.setText(f"Could not save: {exc}")
+
+    def closeEvent(self, e):  # noqa: N802
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel()
+            self.worker.wait(3000)
+        super().closeEvent(e)
+
+
 class GrammarDialog(QDialog):
     def __init__(self, win):
         super().__init__(win)
@@ -1492,6 +1758,7 @@ class Window(QMainWindow):
         self.settings_file = APP_DIR / "settings.json"
         self.online_enabled = True
         self.gguf_path = None
+        self.sd_model = None
         self.local_llm = None
         self._load_settings()
         self._init_llm()
@@ -1728,6 +1995,8 @@ class Window(QMainWindow):
                     self.user_name = str(data["user_name"])[:40]
                 if data.get("gguf_path"):
                     self.gguf_path = str(data["gguf_path"])
+                if data.get("sd_model"):
+                    self.sd_model = str(data["sd_model"])
         except Exception:
             pass
         try:
@@ -1743,6 +2012,7 @@ class Window(QMainWindow):
                 "reminders": self.reminders,
                 "user_name": self.user_name,
                 "gguf_path": self.gguf_path,
+                "sd_model": self.sd_model,
             }, indent=2), encoding="utf-8")
         except Exception:
             pass
@@ -1909,6 +2179,9 @@ class Window(QMainWindow):
                                 "to sign out of. Your chats stay on this computer.")
 
     # ------------------------------------------------------------- tools
+    def show_imagegen(self):
+        ImageGenDialog(self).exec()
+
     def show_tts(self):
         TtsDialog(self).exec()
 
