@@ -21,7 +21,7 @@ sealed class Screen(val route: String) {
         fun create(conversationId: Long) = "chat/$conversationId"
     }
     data object ImageGen : Screen("image_gen")
-    data object CodeAssistant : Screen("code_assistant")
+    data object TextToSpeech : Screen("text_to_speech")
 }
 
 data class BottomNavItem(

@@ -23,7 +23,7 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val userName: StateFlow<String> = settingsRepository.userName
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Oni Oluwatobi")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Student")
 
     val isFirstLaunchDone: StateFlow<Boolean?> = settingsRepository.isFirstLaunchDone
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -84,8 +84,8 @@ class KuzmixViewModelFactory(private val container: AppContainer) : ViewModelPro
                 com.kuzmix.ai.ui.screens.auth.AuthViewModel(container.authRepository) as T
             modelClass.isAssignableFrom(com.kuzmix.ai.ui.screens.imagegen.ImageGenViewModel::class.java) ->
                 com.kuzmix.ai.ui.screens.imagegen.ImageGenViewModel() as T
-            modelClass.isAssignableFrom(com.kuzmix.ai.ui.screens.code.CodeViewModel::class.java) ->
-                com.kuzmix.ai.ui.screens.code.CodeViewModel(container.chatRepository, container.aiRepository) as T
+            modelClass.isAssignableFrom(com.kuzmix.ai.ui.screens.tts.TextToSpeechViewModel::class.java) ->
+                com.kuzmix.ai.ui.screens.tts.TextToSpeechViewModel(container.appContext) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
         }
     }

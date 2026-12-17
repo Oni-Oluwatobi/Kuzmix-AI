@@ -55,3 +55,16 @@ node_modules/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Database snapshots taken before in-place knowledge updates
+db-backups/
+
+# PyInstaller output (regenerable via desktop/build_windows.bat)
+dist/
+build/pyinstaller/
+*.spec
+
+dist/
+apk-backup/
+tools/nsis/
+win-*.log

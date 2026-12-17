@@ -345,11 +345,12 @@ fun ChatScreen(
         }
 
         // Composer — floating capsule above the IME + system bars.
+        // (IME clearance is already applied by the parent Column's .imePadding();
+        // applying WindowInsets.ime here too would double-count the keyboard height.)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = KuzmixSpacing.ScreenHorizontal)
-                .windowInsetsPadding(WindowInsets.ime)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                 .padding(bottom = KuzmixSpacing.Sm, top = KuzmixSpacing.Sm),
             verticalAlignment = Alignment.Bottom

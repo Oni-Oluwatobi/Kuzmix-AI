@@ -35,6 +35,51 @@ object QueryNormalizer {
         "gonna" to "going to", "wanna" to "want to", "gotta" to "got to"
     )
 
+    /**
+     * Student shorthand plus British/Nigerian spellings mapped to the
+     * American forms used by most corpora (and vice versa). Applied to
+     * scoring tokens only — the raw [NormalizedQuery.normalized] text is
+     * left untouched so FTS phrase queries keep matching the stored text.
+     */
+    private val canonicalForms = mapOf(
+        // abbreviations students actually type
+        "maths" to "mathematics", "math" to "mathematics",
+        "bio" to "biology", "chem" to "chemistry", "phys" to "physics",
+        "econs" to "economics", "econ" to "economics",
+        "govt" to "government", "geog" to "geography",
+        "agric" to "agriculture", "fmaths" to "mathematics",
+        // British -> American spelling
+        "colour" to "color", "colours" to "colors", "coloured" to "colored",
+        "behaviour" to "behavior", "behaviours" to "behaviors", "behavioural" to "behavioral",
+        "litre" to "liter", "litres" to "liters",
+        "metre" to "meter", "metres" to "meters",
+        "centimetre" to "centimeter", "centimetres" to "centimeters",
+        "kilometre" to "kilometer", "kilometres" to "kilometers",
+        "millimetre" to "millimeter", "millimetres" to "millimeters",
+        "organise" to "organize", "organised" to "organized", "organising" to "organizing",
+        "organisation" to "organization", "organisations" to "organizations",
+        "realise" to "realize", "realised" to "realized",
+        "recognise" to "recognize", "recognised" to "recognized",
+        "summarise" to "summarize", "summarised" to "summarized",
+        "memorise" to "memorize", "memorised" to "memorized",
+        "apologise" to "apologize", "apologised" to "apologized",
+        "specialise" to "specialize", "specialised" to "specialized",
+        "emphasise" to "emphasize", "emphasised" to "emphasized",
+        "analyse" to "analyze", "analysed" to "analyzed", "analysing" to "analyzing",
+        "centre" to "center", "centres" to "centers",
+        "defence" to "defense", "offence" to "offense",
+        "practise" to "practice", "practised" to "practiced",
+        "programme" to "program", "programmes" to "programs",
+        "sulphur" to "sulfur", "aluminium" to "aluminum",
+        "mould" to "mold", "moulds" to "molds",
+        "fibre" to "fiber", "fibres" to "fibers",
+        "vapour" to "vapor", "vapours" to "vapors",
+        "labour" to "labor", "favour" to "favor", "favourite" to "favorite",
+        "neighbour" to "neighbor", "neighbours" to "neighbors",
+        "honour" to "honor", "humour" to "humor", "rumour" to "rumor",
+        "catalogue" to "catalog", "grey" to "gray", "tyre" to "tire"
+    )
+
     private val stripLeadingCodeContext = Regex("^language\\s*:\\s*[^.]*\\.\\s*", RegexOption.IGNORE_CASE)
 
     fun normalize(raw: String): NormalizedQuery {
@@ -80,6 +125,54 @@ object QueryNormalizer {
 
     fun contentTokens(tokens: List<String>): List<String> =
         tokens.filter { it.length > 1 && it !in stopwords && !it.all { c -> c.isDigit() } }
+            .map { normalizeToken(it) }
+            .filter { it.isNotEmpty() }
+
+    /** Spelling/abbreviation canonicalisation for one lowercased word. */
+    fun canonicalWord(word: String): String = canonicalForms[word] ?: word
+
+    /**
+     * Light, deterministic stemmer for recall: plural/verb endings and a
+     * trailing "e" are folded so "organism"/"organisms", "study"/"studies"/
+     * "studied" and "produce"/"produced"/"producing" land on the same key.
+     * Both the index and the query run through THIS function, so exotic
+     * outputs ("species" -> "specy") are harmless — they still match.
+     * Non-letter tokens (numbers, formulas) are returned unchanged.
+     */
+    fun stem(word: String): String {
+        if (word.length < 4 || word.any { !it.isLetter() }) return word
+        var w = word
+        w = when {
+            w.endsWith("ied") && w.length > 4 -> w.dropLast(3) + "y"
+            w.endsWith("ies") && w.length > 4 -> w.dropLast(3) + "y"
+            w.endsWith("sses") -> w.dropLast(2)
+            w.endsWith("ches") || w.endsWith("shes") || w.endsWith("xes") || w.endsWith("zes") ->
+                w.dropLast(2)
+            w.endsWith("ses") && w.length > 4 -> w.dropLast(2)
+            w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is") ->
+                w.dropLast(1)
+            else -> w
+        }
+        var verbTrimmed = false
+        w = when {
+            w.endsWith("ing") && w.length > 5 -> { verbTrimmed = true; w.dropLast(3) }
+            w.endsWith("ed") && w.length > 4 -> { verbTrimmed = true; w.dropLast(2) }
+            else -> w
+        }
+        // Collapse the doubled consonant that -ing/-ed leaves behind
+        // ("running" -> "runn" -> "run", "stopped" -> "stopp" -> "stop").
+        // Plural trimming never triggers this, so "cells" stays "cell"
+        // and the singular "cell" keeps matching it.
+        if (verbTrimmed && w.length > 3) {
+            val last = w.last()
+            if (w[w.length - 2] == last && last !in "aeiou") w = w.dropLast(1)
+        }
+        if (w.length > 4 && w.endsWith("e")) w = w.dropLast(1)
+        return if (w.length >= 3) w else word
+    }
+
+    /** Canonicalised + stemmed form used for every scoring comparison. */
+    fun normalizeToken(token: String): String = stem(canonicalWord(token))
 
     private val leadingInterrogative = Regex(
         "^(what('s| is| are| was| were)?|who('s| is| was| were)?|where('s| is| are| was| were)?|" +

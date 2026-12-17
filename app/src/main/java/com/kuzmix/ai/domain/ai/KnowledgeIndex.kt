@@ -18,6 +18,8 @@ class KnowledgeIndex(
         val nameTokens: Set<String>,
         val keywordTokens: Set<String>,
         val definitionTokens: Set<String>,
+        /** Stemmed alias token sets — plural-tolerant alias matching. */
+        val aliasStems: List<Set<String>> = emptyList(),
         val subject: SubjectRecord? = null,
         val concept: ConceptRecord? = null,
         val formula: FormulaRecord? = null
@@ -44,8 +46,9 @@ class KnowledgeIndex(
                     domain = s.id,
                     definition = s.definition,
                     nameTokens = tokens(s.name),
-                    keywordTokens = s.detectKeywords.mapNotNull { normOrNull(it) }.toSet() + s.subtopics.flatMap { tokens(it) },
+                    keywordTokens = keyTokens(s.detectKeywords) + s.subtopics.flatMap { tokens(it) },
                     definitionTokens = tokens(s.definition),
+                    aliasStems = s.aliases.map { tokens(it) },
                     subject = s
                 )
             )
@@ -68,6 +71,7 @@ class KnowledgeIndex(
                     nameTokens = tokens(f.name),
                     keywordTokens = tokens(f.explanation),
                     definitionTokens = tokens(f.explanation),
+                    aliasStems = listOf(tokens(f.formula)),
                     formula = f
                 )
             )
@@ -99,17 +103,24 @@ class KnowledgeIndex(
             val entityTokens = tokens(entity).filter { it !in QueryNormalizer.stopwords }
             if (entityTokens.isNotEmpty()) {
                 byName.entries.firstOrNull { (key, _) ->
-                    val keyTokens = key.split(" ").filter { it.isNotBlank() }
-                    keyTokens.isNotEmpty() && keyTokens.all { it in entityTokens } && keyTokens.size >= entityTokens.size - 1
+                    val keyTokens = key.split(" ")
+                        .filter { it.isNotBlank() }
+                        .map { QueryNormalizer.normalizeToken(it) }
+                    keyTokens.isNotEmpty() && keyTokens.all { it in entityTokens } &&
+                        keyTokens.size >= entityTokens.size - 1
                 }?.value?.let { return prefer(it) }
             }
 
             if (entityTokens.size == 1) {
                 val single = entityTokens[0]
-                byName.keys.firstOrNull { it.split(" ").contains(single) }?.let { key ->
+                byName.keys.firstOrNull { key ->
+                    key.split(" ").any { QueryNormalizer.normalizeToken(it) == single }
+                }?.let { key ->
                     byName[key]?.let { return prefer(it) }
                 }
-                byAlias.keys.firstOrNull { it.split(" ").contains(single) }?.let { key ->
+                byAlias.keys.firstOrNull { key ->
+                    key.split(" ").any { QueryNormalizer.normalizeToken(it) == single }
+                }?.let { key ->
                     byAlias[key]?.let { return prefer(it) }
                 }
             }
@@ -190,19 +201,58 @@ class KnowledgeIndex(
             }
         }
 
+        // Query-dependent term weighting: a term that appears in most
+        // candidates ("function", "process") is weak evidence; a term that
+        // appears in few ("mitochondrion") is strong. Computed over this
+        // candidate set, so it works in static and disk-backed modes alike.
+        val totalDocs = candidates.size
+        val docFreq = HashMap<String, Int>()
+        if (totalDocs > 2) {
+            for (e in candidates) {
+                val union = HashSet<String>(
+                    e.nameTokens.size + e.keywordTokens.size + e.definitionTokens.size
+                )
+                union.addAll(e.nameTokens)
+                union.addAll(e.keywordTokens)
+                union.addAll(e.definitionTokens)
+                for (t in qTokens) if (t in union) docFreq[t] = (docFreq[t] ?: 0) + 1
+            }
+        }
+        fun weight(t: String): Double {
+            val d = docFreq[t] ?: return 1.0
+            return kotlin.math.ln(1.0 + totalDocs.toDouble() / d.toDouble()).coerceIn(0.15, 4.0)
+        }
+        fun coverage(doc: Set<String>): Double {
+            var covered = 0.0
+            var total = 0.0
+            for (t in qTokens) {
+                val w = weight(t)
+                total += w
+                if (t in doc) covered += w
+            }
+            return if (total <= 0.0) 0.0 else covered / total
+        }
+
         val scored = ArrayList<Scored>(candidates.size)
         for (e in candidates) {
             val nameHit = e.nameTokens.any { it in qTokens }
-            val aliasHit = e.aliases.any { alias ->
+            val aliasRegexHit = e.aliases.any { alias ->
                 val a = norm(alias)
                 a.isNotBlank() && Regex("(?<![a-z0-9])${Regex.escape(a)}(?![a-z0-9])").containsMatchIn(normalized)
             }
+            // Plural/verb-form tolerant alias match ("organism" alias vs
+            // "organisms" in the query) — both sides share the stem key.
+            val aliasStemHit = e.aliasStems.any { stems ->
+                stems.isNotEmpty() && stems.all { it in qTokens }
+            }
+            val aliasHit = aliasRegexHit || aliasStemHit
             val keywordHit = e.keywordTokens.any { it in qTokens }
             val definitionHit = e.definitionTokens.any { it in qTokens }
 
             if (!nameHit && !aliasHit && !keywordHit && !definitionHit) continue
 
-            val semantic = (qTokens intersect (e.definitionTokens + e.keywordTokens + e.nameTokens)).size.toDouble() / qTokens.size
+            val allTokens = e.nameTokens + e.keywordTokens + e.definitionTokens
+            val semantic = coverage(allTokens)
 
             // Coverage gate: for multi-token queries a candidate covering
             // <1/3 of the query tokens that is not even a name/alias hit is
@@ -211,7 +261,7 @@ class KnowledgeIndex(
             // queries are unaffected (coverage is 0 or 1).
             if (semantic < 0.33 && !nameHit && !aliasHit) continue
 
-            val lexical = (qTokens intersect (e.nameTokens + e.keywordTokens)).size.toDouble() / qTokens.size
+            val lexical = coverage(e.nameTokens + e.keywordTokens)
             val aliasScore = when {
                 aliasHit -> 1.0
                 e.nameTokens.isNotEmpty() && e.normalizedName in normalized -> 1.0
@@ -279,8 +329,9 @@ class KnowledgeIndex(
         domain = c.domain,
         definition = c.definition,
         nameTokens = tokens(c.name),
-        keywordTokens = c.keywords.mapNotNull { normOrNull(it) }.toSet(),
+        keywordTokens = keyTokens(c.keywords),
         definitionTokens = tokens(c.definition),
+        aliasStems = c.aliases.map { tokens(it) },
         concept = c
     )
 
@@ -300,8 +351,14 @@ class KnowledgeIndex(
 
     private fun normOrNull(text: String): String? = norm(text).takeIf { it.isNotBlank() }
 
+    /** Keyword lists -> stemmed token set (same key space as queries). */
+    private fun keyTokens(items: List<String>): Set<String> =
+        items.flatMap { tokens(it) }.toSet()
+
     private fun tokens(text: String): Set<String> =
         QueryNormalizer.stripPunct(text).split(" ")
             .filter { it.isNotBlank() && it !in QueryNormalizer.stopwords }
+            .map { QueryNormalizer.normalizeToken(it) }
+            .filter { it.isNotEmpty() }
             .toSet()
 }

@@ -259,8 +259,16 @@ fun ImageGenScreen(
             KuzmixButton(
                 text = "Generate",
                 onClick = viewModel::generate,
+                enabled = uiState.prompt.isNotBlank() && !uiState.isGenerating,
                 loading = uiState.isGenerating,
                 leadingIcon = Icons.Filled.AutoAwesome
+            )
+
+            Text(
+                text = "Requires an on-device image model — import one in Profile → AI Model.",
+                style = MaterialTheme.typography.labelSmall,
+                color = KuzmixTextTertiary,
+                modifier = Modifier.padding(top = KuzmixSpacing.Sm)
             )
 
             Spacer(modifier = Modifier.height(KuzmixSpacing.Huge))

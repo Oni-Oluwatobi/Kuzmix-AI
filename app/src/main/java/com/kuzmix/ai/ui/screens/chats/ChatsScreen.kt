@@ -75,7 +75,7 @@ fun ChatsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = KuzmixSpacing.ScreenHorizontal)
-                .padding(top = KuzmixSpacing.Xxxl)
+                .padding(top = KuzmixSpacing.Lg)
         ) {
             Text(
                 text = "Chats",

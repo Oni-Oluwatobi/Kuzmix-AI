@@ -24,6 +24,7 @@ class UserPreferences(private val context: Context) {
         val APPEARANCE = stringPreferencesKey("appearance")
         val LANGUAGE = stringPreferencesKey("language")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val ONLINE_ENABLED = booleanPreferencesKey("online_knowledge_enabled")
         val SEED_VERSION = intPreferencesKey("knowledge_seed_version")
         val KNOWLEDGE_DB_VERSION = intPreferencesKey("knowledge_db_version")
         val MODEL_PATH = stringPreferencesKey("local_model_path")
@@ -35,15 +36,17 @@ class UserPreferences(private val context: Context) {
 
     val isFirstLaunchDone: Flow<Boolean> = context.dataStore.data.map { it[Keys.FIRST_LAUNCH] ?: false }
 
-    val userName: Flow<String> = context.dataStore.data.map { it[Keys.USER_NAME] ?: "Oni Oluwatobi" }
+    val userName: Flow<String> = context.dataStore.data.map { it[Keys.USER_NAME] ?: "Student" }
 
-    val userEmail: Flow<String> = context.dataStore.data.map { it[Keys.USER_EMAIL] ?: "thekreadivegalaxy@gmail.com" }
+    val userEmail: Flow<String> = context.dataStore.data.map { it[Keys.USER_EMAIL] ?: "" }
 
     val appearance: Flow<String> = context.dataStore.data.map { it[Keys.APPEARANCE] ?: "Dark" }
 
     val language: Flow<String> = context.dataStore.data.map { it[Keys.LANGUAGE] ?: "English" }
 
     val notificationsEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.NOTIFICATIONS_ENABLED] ?: true }
+
+    val onlineEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONLINE_ENABLED] ?: true }
 
     suspend fun setFirstLaunchDone(done: Boolean = true) {
         context.dataStore.edit { it[Keys.FIRST_LAUNCH] = done }
@@ -67,6 +70,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setOnlineEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ONLINE_ENABLED] = enabled }
     }
 
     suspend fun getSeedVersion(): Int =

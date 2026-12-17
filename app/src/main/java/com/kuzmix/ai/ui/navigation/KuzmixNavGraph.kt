@@ -32,8 +32,6 @@ import com.kuzmix.ai.ui.screens.chat.ChatScreen
 import com.kuzmix.ai.ui.screens.chat.ChatViewModel
 import com.kuzmix.ai.ui.screens.chats.ChatsScreen
 import com.kuzmix.ai.ui.screens.chats.ChatsViewModel
-import com.kuzmix.ai.ui.screens.code.CodeAssistantScreen
-import com.kuzmix.ai.ui.screens.code.CodeViewModel
 import com.kuzmix.ai.ui.screens.home.HomeScreen
 import com.kuzmix.ai.ui.screens.home.HomeViewModel
 import com.kuzmix.ai.ui.screens.imagegen.ImageGenScreen
@@ -154,7 +152,7 @@ private fun AppNavHost(
             HomeScreen(
                 userName = userName,
                 conversations = homeConversations,
-                offlineReady = true,
+                offlineReady = container.aiRepository.isOfflineReady,
                 knowledgeHits = knowledgeHits,
                 onSearchQuery = { vm.onSearchQuery(it) },
                 onAskKnowledge = { q ->
@@ -172,7 +170,6 @@ private fun AppNavHost(
                     navController.navigate(Screen.Chat.create(id))
                 },
                 onOpenImageGen = { navController.navigate("image_gen") },
-                onOpenCode = { navController.navigate("code_assistant") },
                 onOpenTools = { navController.navigate("tools") },
                 onSeeAllChats = { navController.navigate("chats") },
                 onStudyPlan = {
@@ -199,7 +196,7 @@ private fun AppNavHost(
         composable("tools") {
             ToolsScreen(
                 onOpenImageGen = { navController.navigate("image_gen") },
-                onOpenCode = { navController.navigate("code_assistant") },
+                onOpenTts = { navController.navigate("text_to_speech") },
                 onOpenSummarizer = {
                     mainViewModel.createConversation(title = "Summarizer") { id ->
                         navController.navigate(Screen.Chat.create(id))
@@ -212,6 +209,7 @@ private fun AppNavHost(
             val vm: ProfileViewModel = viewModel(factory = factory)
             ProfileScreen(
                 viewModel = vm,
+                chatCount = conversations.size,
                 // sign out -> authState flips null -> login gate reappears
                 onLogout = { container.authRepository.signOut() }
             )
@@ -240,9 +238,9 @@ private fun AppNavHost(
             )
         }
 
-        composable("code_assistant") {
-            val vm: CodeViewModel = viewModel(factory = factory)
-            CodeAssistantScreen(
+        composable("text_to_speech") {
+            val vm: com.kuzmix.ai.ui.screens.tts.TextToSpeechViewModel = viewModel(factory = factory)
+            com.kuzmix.ai.ui.screens.tts.TextToSpeechScreen(
                 viewModel = vm,
                 onBack = { navController.popBackStack() }
             )

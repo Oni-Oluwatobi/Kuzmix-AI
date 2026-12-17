@@ -19,6 +19,7 @@ import com.kuzmix.ai.domain.ai.ConceptCache
 import com.kuzmix.ai.domain.ai.KnowledgeEngine
 import com.kuzmix.ai.domain.ai.LocalAIEngine
 import com.kuzmix.ai.domain.ai.ModelFileManager
+import com.kuzmix.ai.domain.ai.OnlineConfig
 import com.kuzmix.ai.domain.ai.SecretDocs
 import com.kuzmix.ai.domain.repository.ChatRepository
 import com.kuzmix.ai.domain.repository.SettingsRepository
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
@@ -33,7 +35,8 @@ class AppContainer(context: Context) {
     private val database = KuzmixDatabase.get(context)
     private val preferences = UserPreferences(context)
     private val knowledgeDataSource = KnowledgeDataSource(context)
-    private val appContext = context.applicationContext
+    /** App context for features that need it directly (e.g. the TTS engine). */
+    val appContext = context.applicationContext
 
     /** Firebase auth + users/{uid} profile (class/term/name/email). */
     val authRepository = AuthRepository(appContext, preferences)
@@ -131,6 +134,15 @@ class AppContainer(context: Context) {
     val aiRepository = AIRepository(knowledgeEngine, localAIEngine, secretDocs)
     val chatRepository = ChatRepository(database.conversationDao(), database.messageDao())
     val settingsRepository = SettingsRepository(preferences)
+
+    init {
+        // Keep the optional online-knowledge flag in sync with Profile settings.
+        appScope.launch {
+            preferences.onlineEnabled.collect { enabled ->
+                OnlineConfig.enabled = enabled
+            }
+        }
+    }
 
     companion object {
         private const val TAG = "KuzmixSeed"

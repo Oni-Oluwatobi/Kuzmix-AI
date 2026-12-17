@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,9 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kuzmix.ai.notifications.StudyReminder
 import com.kuzmix.ai.ui.theme.KuzmixBackground
 import com.kuzmix.ai.ui.theme.KuzmixBorder
 import com.kuzmix.ai.ui.theme.KuzmixOrange
@@ -66,6 +72,7 @@ import com.kuzmix.ai.ui.theme.KuzmixTextTertiary
 @Composable
 fun ProfileScreen(
     viewModel: ProfileViewModel,
+    chatCount: Int,
     onLogout: () -> Unit
 ) {
     val userName by viewModel.userName.collectAsStateWithLifecycle()
@@ -73,16 +80,58 @@ fun ProfileScreen(
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val onlineEnabled by viewModel.onlineEnabled.collectAsStateWithLifecycle()
     val modelStatus by viewModel.modelStatus.collectAsStateWithLifecycle()
     val isModelInstalled by viewModel.isModelInstalled.collectAsStateWithLifecycle()
     val modelFileLabel by viewModel.modelFileLabel.collectAsStateWithLifecycle()
 
     var activeDialog by remember { mutableStateOf("") }
 
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) viewModel.importModel(uri)
+    }
+
+    // Notifications: runtime permission on API 33+, then a real daily alarm.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            StudyReminder.schedule(context)
+            viewModel.setNotificationsEnabled(true)
+        }
+    }
+
+    fun toggleNotifications() {
+        if (notificationsEnabled) {
+            StudyReminder.cancel(context)
+            viewModel.setNotificationsEnabled(false)
+        } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            StudyReminder.schedule(context)
+            viewModel.setNotificationsEnabled(true)
+        }
+    }
+
+    // Keep the alarm in sync whenever the profile screen is open.
+    LaunchedEffect(notificationsEnabled) {
+        if (notificationsEnabled) StudyReminder.schedule(context)
+        else StudyReminder.cancel(context)
     }
 
     Column(
@@ -91,7 +140,7 @@ fun ProfileScreen(
             .background(KuzmixBackground)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = KuzmixSpacing.ScreenHorizontal)
-            .padding(top = KuzmixSpacing.Xxxl, bottom = KuzmixSpacing.Huge)
+            .padding(top = KuzmixSpacing.Lg, bottom = KuzmixSpacing.Huge)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -127,12 +176,14 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.width(KuzmixSpacing.Lg))
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = userName,
                     style = MaterialTheme.typography.titleLarge,
                     color = KuzmixTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -152,7 +203,9 @@ fun ProfileScreen(
                 Text(
                     text = userEmail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = KuzmixTextSecondary
+                    color = KuzmixTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -168,11 +221,11 @@ fun ProfileScreen(
                 .padding(vertical = KuzmixSpacing.Lg),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            StatItem(label = "Projects", value = "12")
+            StatItem(label = "Chats", value = chatCount.toString())
             StatDivider()
-            StatItem(label = "Chats", value = "48")
+            StatItem(label = "Concepts", value = "3,036")
             StatDivider()
-            StatItem(label = "Tools Used", value = "15")
+            StatItem(label = "Engine", value = "Local")
         }
 
         Spacer(modifier = Modifier.height(KuzmixSpacing.Xl))
@@ -222,15 +275,18 @@ fun ProfileScreen(
         SettingsRow(Icons.Outlined.Person, "Account", null) { activeDialog = "account" }
         SettingsRow(Icons.Outlined.Palette, "Appearance", appearance) { activeDialog = "appearance" }
         SettingsRow(Icons.Outlined.Language, "Language", language) { activeDialog = "language" }
-        SettingsRow(Icons.Filled.Notifications, "Notifications", if (notificationsEnabled) "On" else "Off") {
-            viewModel.setNotificationsEnabled(!notificationsEnabled)
+        SettingsRow(Icons.Filled.Notifications, "Notifications", if (notificationsEnabled) "Daily at 6:00 PM" else "Off") {
+            toggleNotifications()
+        }
+        SettingsRow(Icons.Outlined.Language, "Online knowledge", if (onlineEnabled) "On (Wikipedia, weather…)" else "Off") {
+            viewModel.setOnlineEnabled(!onlineEnabled)
         }
         SettingsRow(Icons.Outlined.Lock, "Privacy & Security", null) { activeDialog = "privacy" }
         SettingsRow(Icons.Outlined.Storage, "Data & Storage", null) { activeDialog = "data" }
         SettingsRow(Icons.Outlined.SmartToy, "AI Model", if (isModelInstalled) "Installed" else "Not installed") {
             activeDialog = "model"
         }
-        SettingsRow(Icons.Filled.Info, "About Kuzmix AI", "v2.0.0") { activeDialog = "about" }
+        SettingsRow(Icons.Filled.Info, "About Kuzmix AI", "v$versionName") { activeDialog = "about" }
 
         Spacer(modifier = Modifier.height(KuzmixSpacing.Xl))
 
@@ -279,6 +335,7 @@ fun ProfileScreen(
             appearance = appearance,
             language = language,
             modelStatus = modelStatus,
+            versionName = versionName,
             engineName = viewModel.engineName,
             isModelInstalled = isModelInstalled,
             modelFileLabel = modelFileLabel,
@@ -297,8 +354,11 @@ private fun initialsOf(name: String, email: String): String {
         .map { it.first().uppercaseChar() }
         .joinToString("")
     if (fromName.isNotEmpty()) return fromName
-    val local = email.substringBefore('@').trim()
-    return local.take(2).uppercase()
+    if (email.isNotBlank()) {
+        val local = email.substringBefore('@').trim()
+        if (local.isNotEmpty()) return local.take(2).uppercase()
+    }
+    return "S"
 }
 
 @Composable
@@ -309,6 +369,7 @@ private fun ProfileInfoDialog(
     appearance: String,
     language: String,
     modelStatus: String,
+    versionName: String,
     engineName: String,
     isModelInstalled: Boolean,
     modelFileLabel: String?,
@@ -339,7 +400,9 @@ private fun ProfileInfoDialog(
             title = "Language"
             {
                 Text(
-                    text = "Kuzmix AI follows your device language.\n\nCurrent language: $language",
+                    text = "Kuzmix AI follows your device language.\n\n" +
+                        "To change it: Android Settings → Apps → Kuzmix AI → Language.\n\n" +
+                        "Current language: $language",
                     style = MaterialTheme.typography.bodyMedium,
                     color = KuzmixTextPrimary
                 )
@@ -409,7 +472,7 @@ private fun ProfileInfoDialog(
             title = "About Kuzmix AI"
             {
                 Text(
-                    text = "Kuzmix AI v2.0.0\nby The Kreadive Galaxy\n\nOffline AI assistant with a 3,036-concept onboard knowledge base. Internet is used only to log in and sync your class.",
+                    text = "Kuzmix AI v$versionName\nby The Kreadive Galaxy\n\nOffline AI assistant with a 3,036-concept onboard knowledge base. Internet is used only to log in and sync your class.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = KuzmixTextPrimary
                 )
@@ -421,12 +484,20 @@ private fun ProfileInfoDialog(
                 listOf("Dark", "Light", "System").forEach { option ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = appearance == option,
+                                role = Role.RadioButton,
+                                onClick = { onAppearanceSelected(option) }
+                            )
+                            .padding(vertical = KuzmixSpacing.Sm)
                     ) {
                         RadioButton(
                             selected = appearance == option,
-                            onClick = { onAppearanceSelected(option) }
+                            onClick = null
                         )
+                        Spacer(modifier = Modifier.width(KuzmixSpacing.Sm))
                         Text(
                             text = option,
                             style = MaterialTheme.typography.bodyMedium,

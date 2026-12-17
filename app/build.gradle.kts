@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.kuzmix.ai"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kuzmix.ai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 7
+        versionName = "2.0.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

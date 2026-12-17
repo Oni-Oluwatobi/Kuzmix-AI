@@ -608,7 +608,7 @@ class KnowledgeCoreStore private constructor(
          * the shipped asset itself was healthy). The bump forces one fresh
          * copy of the verified asset.
          */
-        const val DB_VERSION = 9
+        const val DB_VERSION = 10
         const val ASSET_NAME = "kuzmix_knowledge.sqlite"
 
         /** Upper bound for the BM25 row window inside [searchIds]. */

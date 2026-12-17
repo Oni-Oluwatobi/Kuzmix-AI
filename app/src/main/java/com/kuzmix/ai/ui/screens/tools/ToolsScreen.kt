@@ -2,6 +2,7 @@ package com.kuzmix.ai.ui.screens.tools
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -54,14 +56,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun ToolsScreen(
     onOpenImageGen: () -> Unit,
-    onOpenCode: () -> Unit,
+    onOpenTts: () -> Unit,
     onOpenSummarizer: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showGrammarDialog by remember { mutableStateOf(false) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(KuzmixBackground)
@@ -70,7 +72,7 @@ fun ToolsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = KuzmixSpacing.ScreenHorizontal)
-                .padding(top = KuzmixSpacing.Xxxl)
+                .padding(top = KuzmixSpacing.Lg)
         ) {
             Text(
                 text = "Tools",
@@ -101,14 +103,6 @@ fun ToolsScreen(
                 }
                 item {
                     KuzmixToolItem(
-                        icon = Icons.Filled.Code,
-                        title = "Code Assistant",
-                        subtitle = "Get help with your code, fix errors, and more",
-                        onClick = onOpenCode
-                    )
-                }
-                item {
-                    KuzmixToolItem(
                         icon = Icons.Outlined.DocumentScanner,
                         title = "Summarizer",
                         subtitle = "Summarize articles, docs and long text",
@@ -117,10 +111,18 @@ fun ToolsScreen(
                 }
                 item {
                     KuzmixToolItem(
+                        icon = Icons.Outlined.RecordVoiceOver,
+                        title = "Text to Speech",
+                        subtitle = "Read any text aloud · choose voice, speed & pitch",
+                        onClick = onOpenTts
+                    )
+                }
+                item {
+                    KuzmixToolItem(
                         icon = Icons.Outlined.Translate,
                         title = "Translator",
-                        subtitle = "Offline stub / future local model",
-                        onClick = onOpenImageGen
+                        subtitle = "Translate text in a new chat",
+                        onClick = onOpenSummarizer
                     )
                 }
                 item {
@@ -146,7 +148,10 @@ fun ToolsScreen(
             }
         }
 
-        SnackbarHost(hostState = snackbarHostState)
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
     if (showGrammarDialog) {

@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ProfileUiState(
-    val userName: String = "Oni Oluwatobi",
-    val userEmail: String = "thekreadivegalaxy@gmail.com",
+    val userName: String = "Student",
+    val userEmail: String = "",
     val appearance: String = "Dark",
     val language: String = "English",
     val notificationsEnabled: Boolean = true,
@@ -29,10 +29,10 @@ class ProfileViewModel(
 ) : ViewModel() {
 
     val userName: StateFlow<String> = settingsRepository.userName
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Oni Oluwatobi")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Student")
 
     val userEmail: StateFlow<String> = settingsRepository.userEmail
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "thekreadivegalaxy@gmail.com")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val appearance: StateFlow<String> = settingsRepository.appearance
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Dark")
@@ -41,6 +41,9 @@ class ProfileViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "English")
 
     val notificationsEnabled: StateFlow<Boolean> = settingsRepository.notificationsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val onlineEnabled: StateFlow<Boolean> = settingsRepository.onlineEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val modelStatus: StateFlow<String> = aiRepository.modelStatusFlow
@@ -78,6 +81,10 @@ class ProfileViewModel(
 
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setNotificationsEnabled(enabled) }
+    }
+
+    fun setOnlineEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setOnlineEnabled(enabled) }
     }
 
     fun importModel(uri: Uri) {

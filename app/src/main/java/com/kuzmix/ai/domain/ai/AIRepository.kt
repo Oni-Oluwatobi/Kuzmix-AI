@@ -58,6 +58,10 @@ class AIRepository(
         // the knowledge engine (which would answer them as ordinary text).
         secretDocs.handle(query)?.let { return it.text }
 
+        // Offline utilities that never need the knowledge engine.
+        QuickTools.answer(query)?.let { return it }
+        OnlineKnowledge.utility(query)?.let { return it }
+
         val interactive = knowledgeEngine.sessionActive || isQuizRequest(query)
         if (!interactive && localAIEngine.isAvailable) {
             try {
@@ -68,7 +72,13 @@ class AIRepository(
                 // fall back to the knowledge engine below
             }
         }
-        return knowledgeEngine.generateResponse(query, history)
+        val reply = knowledgeEngine.generateResponse(query, history)
+        val missed = reply.startsWith(ContextResolver.FALLBACK_A) ||
+            reply.startsWith(ContextResolver.FALLBACK_B)
+        if (missed && OnlineConfig.enabled && !interactive) {
+            OnlineKnowledge.answer(query)?.let { return it }
+        }
+        return reply
     }
 
     /** "practice/random/shuffle questions..." -> the class-scoped wizard. */

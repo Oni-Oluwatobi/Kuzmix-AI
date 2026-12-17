@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kuzmix.ai.domain.ai.KnowledgeHit
@@ -75,7 +76,6 @@ fun HomeScreen(
     onNewChat: () -> Unit,
     onOpenChat: (Long) -> Unit,
     onOpenImageGen: () -> Unit,
-    onOpenCode: () -> Unit,
     onOpenTools: () -> Unit,
     onSeeAllChats: () -> Unit,
     onStudyPlan: () -> Unit
@@ -97,7 +97,7 @@ fun HomeScreen(
             .background(KuzmixBackground)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = KuzmixSpacing.ScreenHorizontal)
-            .padding(top = KuzmixSpacing.Xxxl, bottom = KuzmixSpacing.Huge)
+            .padding(top = KuzmixSpacing.Lg, bottom = KuzmixSpacing.Huge)
     ) {
         // Header
         Row(
@@ -105,7 +105,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Good morning,",
                     style = MaterialTheme.typography.bodyMedium,
@@ -115,7 +115,9 @@ fun HomeScreen(
                     text = "$userName \u2600",
                     style = MaterialTheme.typography.headlineLarge,
                     color = KuzmixTextPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -268,7 +270,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(KuzmixSpacing.Xl))
 
-        // Quick actions grid — four primary entry points.
+        // Quick actions grid — three primary entry points.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(KuzmixSpacing.Md)
@@ -281,11 +283,11 @@ fun HomeScreen(
                 onClick = onNewChat
             )
             QuickActionCard(
-                icon = Icons.Filled.Code,
-                title = "Code Assistant",
-                subtitle = "Write, debug and build code",
+                icon = Icons.Outlined.School,
+                title = "Study & Tools",
+                subtitle = "Plan learning and use tools",
                 modifier = Modifier.weight(1f),
-                onClick = onOpenCode
+                onClick = onOpenTools
             )
         }
 
@@ -295,13 +297,6 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(KuzmixSpacing.Md)
         ) {
-            QuickActionCard(
-                icon = Icons.Outlined.School,
-                title = "Study & Tools",
-                subtitle = "Plan learning and use tools",
-                modifier = Modifier.weight(1f),
-                onClick = onOpenTools
-            )
             QuickActionCard(
                 icon = Icons.Filled.Image,
                 title = "Offline Models",

@@ -14,5 +14,7 @@ class KuzmixApp : Application() {
         // before AppContainer touches FirebaseAuth/Firestore.
         FirebaseConfig.init(this)
         container = AppContainer(this)
+        // Notification channel must exist before any reminder can post.
+        com.kuzmix.ai.notifications.StudyReminder.createChannel(this)
     }
 }
