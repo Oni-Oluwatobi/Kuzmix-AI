@@ -36,7 +36,7 @@ class UserPreferences(private val context: Context) {
 
     val isFirstLaunchDone: Flow<Boolean> = context.dataStore.data.map { it[Keys.FIRST_LAUNCH] ?: false }
 
-    val userName: Flow<String> = context.dataStore.data.map { it[Keys.USER_NAME] ?: "Student" }
+    val userName: Flow<String> = context.dataStore.data.map { it[Keys.USER_NAME] ?: "Friend" }
 
     val userEmail: Flow<String> = context.dataStore.data.map { it[Keys.USER_EMAIL] ?: "" }
 

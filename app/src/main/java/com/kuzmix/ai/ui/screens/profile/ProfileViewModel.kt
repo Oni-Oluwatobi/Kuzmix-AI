@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ProfileUiState(
-    val userName: String = "Student",
+    val userName: String = "Friend",
     val userEmail: String = "",
     val appearance: String = "Dark",
     val language: String = "English",
@@ -29,7 +29,7 @@ class ProfileViewModel(
 ) : ViewModel() {
 
     val userName: StateFlow<String> = settingsRepository.userName
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Student")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Friend")
 
     val userEmail: StateFlow<String> = settingsRepository.userEmail
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")

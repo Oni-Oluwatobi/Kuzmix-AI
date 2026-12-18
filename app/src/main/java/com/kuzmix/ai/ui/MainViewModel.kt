@@ -23,7 +23,7 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val userName: StateFlow<String> = settingsRepository.userName
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Student")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Friend")
 
     val isFirstLaunchDone: StateFlow<Boolean?> = settingsRepository.isFirstLaunchDone
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

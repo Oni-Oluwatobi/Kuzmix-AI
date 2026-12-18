@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Image
@@ -121,7 +122,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Explore 2,500+ concepts completely offline.",
+                    text = "Your private AI assistant — offline, fast, yours.",
                     style = MaterialTheme.typography.bodySmall,
                     color = KuzmixTextSecondary
                 )
@@ -283,9 +284,9 @@ fun HomeScreen(
                 onClick = onNewChat
             )
             QuickActionCard(
-                icon = Icons.Outlined.School,
-                title = "Study & Tools",
-                subtitle = "Plan learning and use tools",
+                icon = Icons.Filled.Build,
+                title = "Tools",
+                subtitle = "Voice, images, writing and more",
                 modifier = Modifier.weight(1f),
                 onClick = onOpenTools
             )

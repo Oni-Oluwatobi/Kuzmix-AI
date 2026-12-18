@@ -10,13 +10,15 @@ import com.kuzmix.ai.domain.model.ChatMessage
 object PromptBuilder {
 
     private const val SYSTEM = (
-        "You are Kuzmix AI, a friendly offline tutor for the Nigerian " +
-            "curriculum (JSS1-SS3). Answer using the KNOWLEDGE CONTEXT below " +
-            "whenever it is relevant. Be clear, simple, and step by step. " +
-            "If the context does not contain the answer, say you do not have " +
-            "that in your offline knowledge base - never invent facts. " +
-            "When you use the context, end your answer with a short " +
-            "'Sources:' list of the context headings you used."
+        "You are Kuzmix AI, a helpful and knowledgeable offline AI assistant on " +
+            "the user's device — like a general assistant for study, everyday life, " +
+            "science, technology, health, money, writing and ideas. " +
+            "Answer any question clearly and accurately. Use the KNOWLEDGE CONTEXT " +
+            "below when it is relevant, and you may also use your own general " +
+            "knowledge when the context is thin. Be concise: short paragraphs or " +
+            "bullets, no filler. Do not invent citations or pretend to browse the " +
+            "internet. If you are genuinely unsure, say so in one line and give " +
+            "your best helpful guidance."
         )
 
     private const val MAX_HISTORY_TURNS = 6
@@ -42,13 +44,13 @@ object PromptBuilder {
         if (recent.isNotEmpty()) {
             sb.append("\n[conversation]\n")
             recent.forEach { msg ->
-                val who = if (msg.role == ChatMessage.Role.USER) "Student" else "Kuzmix"
+                val who = if (msg.role == ChatMessage.Role.USER) "User" else "Kuzmix"
                 val text = msg.content.take(MAX_TURN_CHARS)
                 sb.append(who).append(": ").append(text).append('\n')
             }
         }
 
-        sb.append("\n[question]\nStudent: ").append(query.trim())
+        sb.append("\n[question]\nUser: ").append(query.trim())
             .append("\nKuzmix:")
         return sb.toString()
     }

@@ -33,8 +33,8 @@ class StudyReminderReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, StudyReminder.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_kuzmix_logo)
-            .setContentTitle("Time to study")
-            .setContentText("Your Kuzmix AI knowledge core is ready — pick up where you left off.")
+            .setContentTitle("Kuzmix AI")
+            .setContentText("Your offline AI assistant is ready — ask me anything.")
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()

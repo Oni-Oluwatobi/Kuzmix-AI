@@ -412,7 +412,7 @@ private fun ProfileInfoDialog(
             title = "Privacy & Security"
             {
                 Text(
-                    text = "Kuzmix AI's study engine runs offline. Logging in and account creation need an internet connection; after that your class and term sync to Firebase. Chats, voice recordings, and personal data never leave your device, and questions are answered on-device.",
+                    text = "Kuzmix AI runs offline for chat, voice and tools. Logging in and account creation need an internet connection; after that your class and term sync to Firebase. Chats, voice recordings, and personal data never leave your device; answers are produced on-device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = KuzmixTextPrimary
                 )

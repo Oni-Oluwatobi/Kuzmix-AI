@@ -1762,7 +1762,7 @@ class Window(QMainWindow):
         self.local_llm = None
         self._load_settings()
         self._init_llm()
-        self.setWindowTitle(f"{APP_NAME} — Offline Study Assistant")
+        self.setWindowTitle(f"{APP_NAME} — Offline AI Assistant")
         self.resize(1040, 780)
         self.setMinimumSize(860, 640)
 

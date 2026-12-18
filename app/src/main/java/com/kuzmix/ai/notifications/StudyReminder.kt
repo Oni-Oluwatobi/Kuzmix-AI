@@ -28,10 +28,10 @@ object StudyReminder {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Study reminders",
+                "Kuzmix reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Daily reminder to study with Kuzmix AI"
+                description = "Daily reminder from Kuzmix AI"
             }
             context.getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)

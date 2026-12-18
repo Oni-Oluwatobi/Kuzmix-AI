@@ -104,6 +104,12 @@ class LocalAIEngine(
                 // and let importModel explain why (e.g. .gguf is not supported).
                 _statusFlow.value = ModelStatus.NOT_INSTALLED
                 _modelFileLabel.value = null
+                // Clean up a stale persisted path from an earlier (GGUF) import.
+                try {
+                    if (!path.lowercase().endsWith(".task")) modelFileManager.delete(path)
+                    persistPath(null)
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -159,7 +165,8 @@ class LocalAIEngine(
     ): String = withContext(Dispatchers.Default) {
         val model = llm ?: return@withContext ""
         mutex.withLock {
-            model.generateResponse(query)
+            // MediaPipe's LLM task API must be invoked from the main thread.
+            withContext(Dispatchers.Main.immediate) { model.generateResponse(query) }
         }
     }
 
@@ -167,18 +174,26 @@ class LocalAIEngine(
     suspend fun generateStream(prompt: String, onPartial: (String) -> Unit): String {
         val model = llm ?: throw IllegalStateException("Local model is not loaded")
         return mutex.withLock {
-            suspendCancellableCoroutine { cont ->
-                streamSink = StreamSink(
-                    onPartial = { s -> if (cont.isActive) onPartial(s) },
-                    onDone = { s -> if (cont.isActive) cont.resume(s) },
-                    onError = { e -> if (cont.isActive) cont.resumeWithException(e) }
-                )
-                try {
-                    model.generateResponseAsync(prompt)
-                } catch (t: Throwable) {
-                    streamSink = null
-                    if (cont.isActive) cont.resumeWithException(t)
+            try {
+                // MediaPipe requires the main thread for generateResponseAsync;
+                // from a background dispatcher the result callback never fires.
+                withContext(Dispatchers.Main.immediate) {
+                    suspendCancellableCoroutine { cont ->
+                        streamSink = StreamSink(
+                            onPartial = { s -> if (cont.isActive) onPartial(s) },
+                            onDone = { s -> if (cont.isActive) cont.resume(s) },
+                            onError = { e -> if (cont.isActive) cont.resumeWithException(e) }
+                        )
+                        try {
+                            model.generateResponseAsync(prompt)
+                        } catch (t: Throwable) {
+                            streamSink = null
+                            if (cont.isActive) cont.resumeWithException(t)
+                        }
+                    }
                 }
+            } finally {
+                streamSink = null
             }
         }
     }
@@ -212,7 +227,7 @@ class LocalAIEngine(
 
     companion object {
         private const val TAG = "LocalAIEngine"
-        private const val MAX_TOKENS = 1024
+        private const val MAX_TOKENS = 512
         private const val TOP_K = 40
     }
 }

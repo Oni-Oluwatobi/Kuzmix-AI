@@ -157,7 +157,7 @@ fun ChatsScreen(
                         color = KuzmixTextPrimary
                     )
                     Text(
-                        text = "Start a new chat to begin learning",
+                        text = "Start a new chat and ask me anything",
                         style = MaterialTheme.typography.bodyMedium,
                         color = KuzmixTextSecondary
                     )

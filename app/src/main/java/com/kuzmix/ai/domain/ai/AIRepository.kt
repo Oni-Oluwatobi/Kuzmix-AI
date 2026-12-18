@@ -3,6 +3,7 @@ package com.kuzmix.ai.domain.ai
 import android.net.Uri
 import com.kuzmix.ai.domain.model.ChatMessage
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AIRepository(
     private val knowledgeEngine: KnowledgeEngine,
@@ -67,7 +68,12 @@ class AIRepository(
             try {
                 val hits = knowledgeEngine.searchPreview(query, 5)
                 val prompt = PromptBuilder.build(query, history, hits)
-                return localAIEngine.generateStream(prompt, onPartial)
+                // A slow or stuck local model must never freeze the chat:
+                // after 2 minutes fall back to the instant knowledge engine.
+                val generated = withTimeoutOrNull(120_000L) {
+                    localAIEngine.generateStream(prompt, onPartial)
+                }
+                if (!generated.isNullOrBlank()) return generated
             } catch (t: Throwable) {
                 // fall back to the knowledge engine below
             }
