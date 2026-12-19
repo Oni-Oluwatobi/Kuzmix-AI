@@ -21,8 +21,10 @@ object PromptBuilder {
             "your best helpful guidance."
         )
 
-    private const val MAX_HISTORY_TURNS = 6
-    private const val MAX_TURN_CHARS = 300
+    private const val MAX_HISTORY_TURNS = 4
+    private const val MAX_TURN_CHARS = 200
+    private const val MAX_CONTEXT_HITS = 3
+    private const val MAX_HIT_CHARS = 300
 
     fun build(
         query: String,
@@ -34,9 +36,10 @@ object PromptBuilder {
 
         if (ragContext.isNotEmpty()) {
             sb.append("\n[knowledge]\n")
-            ragContext.forEachIndexed { i, hit ->
+            ragContext.take(MAX_CONTEXT_HITS).forEachIndexed { i, hit ->
                 sb.append('[').append(i + 1).append("] ")
-                    .append(hit.name).append(" - ").append(hit.summary).append('\n')
+                    .append(hit.name).append(" - ")
+                    .append(hit.summary.take(MAX_HIT_CHARS)).append('\n')
             }
         }
 

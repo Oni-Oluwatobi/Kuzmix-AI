@@ -65,6 +65,7 @@ class AIRepository(
 
         val interactive = knowledgeEngine.sessionActive || isQuizRequest(query)
         if (!interactive && localAIEngine.isAvailable) {
+            var localError: String? = null
             try {
                 val hits = knowledgeEngine.searchPreview(query, 5)
                 val prompt = PromptBuilder.build(query, history, hits)
@@ -74,8 +75,15 @@ class AIRepository(
                     localAIEngine.generateStream(prompt, onPartial)
                 }
                 if (!generated.isNullOrBlank()) return generated
+                localError = if (generated == null) "timed out after 2 minutes"
+                else "the model returned an empty answer"
             } catch (t: Throwable) {
-                // fall back to the knowledge engine below
+                localError = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+            }
+            val err = localError
+            if (err != null) {
+                val reply = knowledgeEngine.generateResponse(query, history)
+                return "$reply\n\n⚠ Local model could not answer: ${err.take(200)}"
             }
         }
         val reply = knowledgeEngine.generateResponse(query, history)
